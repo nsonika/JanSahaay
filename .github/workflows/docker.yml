@@ -1,0 +1,24 @@
+name: Docker smoke test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start without API keys
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Check business, cache and spoken input logic
+        run: docker compose exec -T jansahaay npm test
+      - name: Check signup, profiles and isolated drafts
+        run: docker compose exec -T -e TEST_APP_URL=http://127.0.0.1:3000 jansahaay npm run test:auth
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Stop containers
+        if: always()
+        run: docker compose down

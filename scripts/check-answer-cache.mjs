@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {answerKey,ANSWER_TTL,recentAnswer} from '../lib/answer-cache.mjs';
+assert.equal(await answerKey('guest:a','en','  What is MUDRA?  '),await answerKey('guest:a','en','what is mudra?'));
+assert.notEqual(await answerKey('guest:a','en','What is MUDRA?'),await answerKey('guest:b','en','What is MUDRA?'));
+assert.notEqual(await answerKey('guest:a','en','What is MUDRA?'),await answerKey('guest:a','kn','What is MUDRA?'));
+assert.notEqual(await answerKey('guest:a','en','What is MUDRA?'),await answerKey('guest:a','en','What is PMEGP?'));
+const now=Date.now();const row={createdAt:now,expiresAt:now+ANSWER_TTL,data:JSON.stringify({text:'Check the official source.',sources:[{title:'MUDRA',url:'https://www.mudra.org.in/'}]})};
+assert.equal(recentAnswer(row,now).cached,true);assert.equal(recentAnswer(row,now).sources[0].url,'https://www.mudra.org.in/');
+assert.equal(recentAnswer(row,now+ANSWER_TTL),null);assert.equal(recentAnswer({...row,data:'invalid'},now),null);assert.equal(recentAnswer({...row,data:JSON.stringify({text:'No sources'})},now),null);assert.equal(recentAnswer({...row,createdAt:now+100},now),null);
+console.log('PASS: normalized repeated questions, user/guest and language isolation, expiry, invalid data, and source preservation.');

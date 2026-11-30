@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {newJourney,nextStep,advanceJourney,journeyQuestion,isBusinessRequest,validBusinessContext} from '../lib/business-journey.mjs';
+const amount=text=>text==='one lakh'?'100000':/^\d+$/.test(text)?text:null;
+let data=newJourney('I want to start an achar and papad business',{state:'Karnataka',district:'Uttara Kannada'});
+assert.equal(nextStep(data),'funding');assert.match(journeyQuestion(data),/funding/);
+assert.equal(advanceJourney(data,'not sure',amount).error,'funding');assert.equal(advanceJourney(data,'0',amount).error,'funding');
+data=advanceJourney(data,'one lakh',amount).data;assert.equal(nextStep(data),'stage');
+assert.equal(advanceJourney(data,'maybe',amount).error,'stage');
+data=advanceJourney(data,'New business',amount).data;assert.equal(nextStep(data),'purpose');
+data=advanceJourney(data,'Ingredients and packaging',amount).data;assert.equal(nextStep(data),undefined,'Saved state and district must not be asked again');assert.ok(validBusinessContext(data));
+let guest=newJourney('Papad business');
+for(const answer of ['one lakh','Existing business','Equipment'])guest=advanceJourney(guest,answer,amount).data;
+assert.equal(nextStep(guest),'state');guest=advanceJourney(guest,'Karnataka',amount).data;assert.equal(nextStep(guest),'district');guest=advanceJourney(guest,'Uttara Kannada',amount).data;assert.equal(nextStep(guest),undefined);
+assert.equal(nextStep(newJourney('Papad',{district:'Uttara Kannada'})),'funding');
+assert.ok(isBusinessRequest('I needed to start an Achara papad business.'));assert.equal(isBusinessRequest('What is myScheme?'),false);
+assert.equal(validBusinessContext({...data,funding:'-1'}),null);assert.equal(validBusinessContext({...data,state:''}),null);
+console.log('PASS: funding first, stage/purpose collection, saved location reuse, missing location prompts, input validation and business context.');

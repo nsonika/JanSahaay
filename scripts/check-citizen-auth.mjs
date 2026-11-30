@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomInt} from 'node:crypto';
+const base=process.env.TEST_APP_URL||'http://127.0.0.1:5173';
+if(!['127.0.0.1','localhost'].includes(new URL(base).hostname))throw Error('Run this test only against a local preview.');
+const password=randomBytes(18).toString('hex');
+const phoneA=`9${randomInt(100000000,999999999)}`,phoneB=`8${randomInt(100000000,999999999)}`;
+async function request(path,method='GET',body,cookie,origin=base){const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',Origin:origin,...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json().catch(()=>({}));return {response,data,cookie:response.headers.get('set-cookie')?.split(';')[0]};}
+const signup=(phone,name,consent=true)=>({phone,name,password,lang:'en',consent});
+assert.equal((await request('/api/profile','GET',undefined,'__sites_local_auth=1')).data.signedIn,false,'ChatGPT session must not become a citizen identity');
+assert.equal((await request('/api/auth/signup','POST',signup(phoneA,'Local test A',false))).response.status,400);
+const a=await request('/api/auth/signup','POST',signup(phoneA,'Local test A'));assert.equal(a.response.status,201);assert.ok(a.cookie);assert.match(a.response.headers.get('set-cookie'),/HttpOnly/);assert.match(a.response.headers.get('set-cookie'),/SameSite=Strict/);
+const b=await request('/api/auth/signup','POST',signup(phoneB,'Local test B'));assert.equal(b.response.status,201);
+assert.equal((await request('/api/auth/signup','POST',signup(phoneA,'Duplicate'))).response.status,409);
+const me=await request('/api/profile','GET',undefined,a.cookie);assert.equal(me.data.displayName,'Local test A');assert.equal(me.data.profile.name,'Local test A');assert.notEqual(me.data.accountKey,b.data.accountKey);
+const locationProfile={name:'Local test A',state:'Karnataka',district:'Uttara Kannada',business:'Achar and papad',lang:'en',consent:true};
+assert.equal((await request('/api/profile','PUT',locationProfile,a.cookie)).response.status,200);
+const savedLocation=(await request('/api/profile','GET',undefined,a.cookie)).data.profile;assert.equal(savedLocation.state,'Karnataka');assert.equal(savedLocation.district,'Uttara Kannada');
+assert.equal((await request('/api/profile','GET',undefined,b.cookie)).data.profile.state,'');
+assert.equal((await request('/api/profile','PUT',{...locationProfile,state:123},a.cookie)).response.status,400);
+assert.equal((await request('/api/profile','PUT',locationProfile)).response.status,401);
+const draft={consent:true,values:['Local A','Demo district','150000','Tailoring','200000'],lang:'en',scheme:'mudra',status:'draft',checklist:[]};
+assert.equal((await request('/api/draft','PUT',draft)).response.status,401);
+assert.equal((await request('/api/draft','PUT',{...draft,consent:false},a.cookie)).response.status,400);
+assert.equal((await request('/api/draft','PUT',draft,a.cookie)).response.status,200);
+assert.equal((await request('/api/draft','GET',undefined,b.cookie)).data.draft,null,'Accounts must not read another account’s draft');
+assert.equal((await request('/api/draft?owner='+a.data.accountKey,'GET',undefined,b.cookie)).data.draft,null);
+assert.deepEqual((await request('/api/draft','GET',undefined,a.cookie)).data.draft.values,draft.values);
+assert.equal((await request('/api/auth/login','POST',{phone:phoneA,password:'incorrect-password'})).response.status,401);
+assert.equal((await request('/api/auth/logout','POST',{},a.cookie)).response.status,200);
+assert.equal((await request('/api/draft','GET',undefined,a.cookie)).response.status,401,'Logout must revoke the server session');
+const login=await request('/api/auth/login','POST',{phone:'+91'+phoneA,password});assert.equal(login.response.status,200);assert.deepEqual((await request('/api/draft','GET',undefined,login.cookie)).data.draft.values,draft.values);
+assert.equal((await request('/api/auth/login','POST',{phone:phoneA,password},undefined,'https://other.example')).response.status,403);
+const third=`7${randomInt(100000000,999999999)}`;let last;
+for(let i=0;i<16;i++){last=await request('/api/auth/login','POST',{phone:third,password});if(last.response.status===429)break;}
+assert.equal(last.response.status,429,'Repeated login attempts must be throttled');
+await request('/api/auth/logout','POST',{},login.cookie);await request('/api/auth/logout','POST',{},b.cookie);
+console.log('PASS: manual signup, consent, independent accounts, cookie sessions, draft isolation, login, logout, origin checks, rate limiting. Local-only test accounts created.');

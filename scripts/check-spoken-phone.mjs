@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {spokenPhone} from '../lib/spoken-phone.ts';
+assert.equal(spokenPhone('nine eight seven six five four three two one zero'),'9876543210');
+assert.equal(spokenPhone('+91 98765 43210'),'9876543210');
+assert.equal(spokenPhone('नौ आठ सात छह पांच चार तीन दो एक शून्य'),'9876543210');
+assert.equal(spokenPhone('ಒಂಬತ್ತು ಎಂಟು ಏಳು ಆರು ಐದು ನಾಲ್ಕು ಮೂರು ಎರಡು ಒಂದು ಸೊನ್ನೆ'),'9876543210');
+assert.equal(spokenPhone('೯೮೭೬೫೪೩೨೧೦'),'9876543210');
+assert.equal(spokenPhone('९८७६५४३२१०'),'9876543210');
+assert.equal(spokenPhone('double nine eight seven six five four three two one'),'9987654321');
+assert.equal(spokenPhone('nine eight seven'),null);
+assert.equal(spokenPhone('one two three four five six seven eight nine zero'),null);
+assert.equal(spokenPhone('9999999999999999'),null);
+console.log('PASS: spoken phone digits in English, Hindi, Kannada, Unicode digits, country prefix, repeated digits, and incomplete/invalid rejection.');

@@ -1,0 +1,2 @@
+import {revokeSession,validOrigin} from "../../../citizen-auth";
+export async function POST(request:Request){const raw=await request.text();if(raw.length>1024)return Response.json({error:"Request too large."},{status:413});if(!validOrigin(request))return Response.json({error:"Invalid origin."},{status:403});try{return Response.json({ok:true},{headers:{"Set-Cookie":await revokeSession(request),"Cache-Control":"no-store"}})}catch{return Response.json({error:"Could not sign out. Please retry."},{status:503})}}
